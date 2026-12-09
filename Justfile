@@ -11,10 +11,6 @@ run:
 run-uncapped:
     JADE_TARGET_FPS=-1 CGO_ENABLED=0 go run ./sandbox
 
-# Через XWayland: XGrabPointer часто надёжнее wayland pointer constraints
-run-x11:
-    env -u WAYLAND_DISPLAY CGO_ENABLED=0 go run ./sandbox
-
 # Мягкий софтверный бэкенд (без GPU)
 run-software:
     CGO_ENABLED=0 GOGPU_GRAPHICS_API=software go run ./sandbox

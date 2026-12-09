@@ -65,11 +65,11 @@ type Engine struct {
 	input *mouseInput
 
 	acc           float64
+	lastRelock    time.Time
 	nextFrame     time.Time
 	frameInterval time.Duration
 	grounded      bool
 	jumpQueued    bool
-	locked        bool
 }
 
 // New builds an engine with defaults applied. Call AddGround/AddBox before Run.
@@ -197,21 +197,21 @@ func (e *Engine) Run() error {
 			e.cam.SetAspect(float32(w) / float32(h))
 		}
 	})
-	e.app.OnSurfaceAvailable(e.relock)
-	e.app.OnFocus(func(focused bool) {
-		if focused {
-			e.relock()
-		}
-	})
 	e.app.OnClose(e.release)
 	return e.app.Run()
 }
 
 // relock retries the grab. gogpu caches the requested mode before the platform
 // actually grabs the pointer, so asking for Locked twice is a no-op. Normal
-// clears that cached mode and lets the next call reach XGrabPointer / Wayland
-// pointer constraints again (e.g. after the window became viewable or focused).
+// clears that cached mode and lets the next call reach Wayland pointer
+// constraints again. Debounced: repeated requests destroy a pending
+// constraint before the compositor can confirm it, which causes visible
+// lock/unlock flicker.
 func (e *Engine) relock() {
+	if time.Since(e.lastRelock) < 250*time.Millisecond {
+		return
+	}
+	e.lastRelock = time.Now()
 	e.app.SetCursorMode(gpucontext.CursorModeNormal)
 	e.app.SetCursorMode(gpucontext.CursorModeLocked)
 }
@@ -223,10 +223,8 @@ func (e *Engine) onUpdate(dt float64) {
 		return
 	}
 
-	request := e.input.consumeLockRequest()
-	if !e.locked || request {
+	if e.input.consumeLockRequest() {
 		e.relock()
-		e.locked = true
 	}
 
 	dx, dy := e.input.consumeDelta()

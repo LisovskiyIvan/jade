@@ -180,8 +180,23 @@ func (e *Engine) Run() error {
 			e.cam.SetAspect(float32(w) / float32(h))
 		}
 	})
+	e.app.OnSurfaceAvailable(e.relock)
+	e.app.OnFocus(func(focused bool) {
+		if focused {
+			e.relock()
+		}
+	})
 	e.app.OnClose(e.release)
 	return e.app.Run()
+}
+
+// relock retries the grab. gogpu caches the requested mode before the platform
+// actually grabs the pointer, so asking for Locked twice is a no-op. Normal
+// clears that cached mode and lets the next call reach XGrabPointer / Wayland
+// pointer constraints again (e.g. after the window became viewable or focused).
+func (e *Engine) relock() {
+	e.app.SetCursorMode(gpucontext.CursorModeNormal)
+	e.app.SetCursorMode(gpucontext.CursorModeLocked)
 }
 
 func (e *Engine) onUpdate(dt float64) {
@@ -191,12 +206,9 @@ func (e *Engine) onUpdate(dt float64) {
 		return
 	}
 
-	if !e.locked {
-		e.app.SetCursorMode(gpucontext.CursorModeLocked)
-		e.locked = true
-	}
-	if e.input.consumeLockRequest() {
-		e.app.SetCursorMode(gpucontext.CursorModeLocked)
+	request := e.input.consumeLockRequest()
+	if !e.locked || request {
+		e.relock()
 		e.locked = true
 	}
 

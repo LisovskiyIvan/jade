@@ -28,7 +28,8 @@ sandbox/  — пример: окно, FPS-камера, физика, WASD, spac
 ## Запуск
 
 ```bash
-CGO_ENABLED=0 go run ./sandbox
+just run          # или: CGO_ENABLED=0 go run ./sandbox
+just --list       # все рецепты (software, X11, uncapped, debug)
 ```
 
 Бэкенд можно выбрать через окружение:

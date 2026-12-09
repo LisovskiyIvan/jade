@@ -4,6 +4,8 @@ package engine
 
 import (
 	"log"
+	"os"
+	"strconv"
 	"time"
 
 	box3d "github.com/gataengine/box3d-go"
@@ -26,6 +28,7 @@ type Config struct {
 	MouseSensitivity float32 // radians per logical pixel
 	MoveSpeed        float32 // m/s
 	JumpSpeed        float32 // m/s
+	TargetFPS        float32 // 0 = 60, negative = uncapped
 }
 
 // BoxDesc describes a renderable, collidable box.
@@ -61,10 +64,12 @@ type Engine struct {
 	hud   *hud
 	input *mouseInput
 
-	acc        float64
-	grounded   bool
-	jumpQueued bool
-	locked     bool
+	acc           float64
+	nextFrame     time.Time
+	frameInterval time.Duration
+	grounded      bool
+	jumpQueued    bool
+	locked        bool
 }
 
 // New builds an engine with defaults applied. Call AddGround/AddBox before Run.
@@ -93,9 +98,21 @@ func New(cfg Config) *Engine {
 	if cfg.Gravity == 0 {
 		cfg.Gravity = -10
 	}
+	if v := os.Getenv("JADE_TARGET_FPS"); v != "" {
+		if f, err := strconv.ParseFloat(v, 32); err == nil {
+			cfg.TargetFPS = float32(f)
+		}
+	}
+	if cfg.TargetFPS == 0 {
+		cfg.TargetFPS = 60
+	}
 	cfg.Continuous = true
 
-	e := &Engine{cfg: cfg}
+	interval := time.Duration(0)
+	if cfg.TargetFPS > 0 {
+		interval = time.Second / time.Duration(cfg.TargetFPS)
+	}
+	e := &Engine{cfg: cfg, frameInterval: interval}
 	e.app = gogpu.NewApp(gogpu.DefaultConfig().
 		WithTitle(cfg.Title).
 		WithSize(cfg.Width, cfg.Height).
@@ -224,6 +241,20 @@ func (e *Engine) onUpdate(dt float64) {
 }
 
 func (e *Engine) onDraw(ctx *gogpu.Context) {
+	// gogpu has no frame-rate cap: in continuous mode OnDraw fires as fast as
+	// the loop spins (~180 Hz here). Skip draws so presents stay paced and the
+	// GPU queue does not build up. No draw call => gogpu skips surface acquire.
+	if e.frameInterval > 0 {
+		now := time.Now()
+		if !e.nextFrame.IsZero() && now.Before(e.nextFrame) {
+			return
+		}
+		if !e.nextFrame.IsZero() && now.Sub(e.nextFrame) > 100*time.Millisecond {
+			e.nextFrame = now // hitch: drop backlog instead of bursting
+		}
+		e.nextFrame = now.Add(e.frameInterval)
+	}
+
 	w, h := ctx.Width(), ctx.Height()
 	fbW, fbH := ctx.FramebufferSize()
 	if h > 0 {

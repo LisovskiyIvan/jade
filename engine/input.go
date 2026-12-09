@@ -14,6 +14,7 @@ type mouseInput struct {
 	mu            sync.Mutex
 	dx, dy        float64
 	lockRequested bool
+	enterSeen     bool
 	yaw, pitch    float32
 }
 
@@ -22,6 +23,12 @@ func newMouseInput(app *gogpu.App) *mouseInput {
 	if src, ok := app.EventSource().(gpucontext.PointerEventSource); ok {
 		src.OnPointer(func(ev gpucontext.PointerEvent) {
 			switch ev.Type {
+			case gpucontext.PointerEnter:
+				// A lock requested before pointer focus is silently ignored by
+				// Wayland compositors; retry when the pointer actually enters.
+				in.mu.Lock()
+				in.enterSeen = true
+				in.mu.Unlock()
 			case gpucontext.PointerMove:
 				in.mu.Lock()
 				in.dx += ev.DeltaX
@@ -50,8 +57,9 @@ func (in *mouseInput) consumeDelta() (float64, float64) {
 func (in *mouseInput) consumeLockRequest() bool {
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	req := in.lockRequested
+	req := in.lockRequested || in.enterSeen
 	in.lockRequested = false
+	in.enterSeen = false
 	return req
 }
 

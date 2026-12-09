@@ -2,6 +2,8 @@ package engine
 
 import (
 	"fmt"
+	"log"
+	"os"
 	"time"
 
 	"github.com/gogpu/gg"
@@ -72,6 +74,9 @@ func (h *hud) tick(now time.Time) {
 	d := now.Sub(h.last)
 	if d >= time.Second {
 		h.fps = float64(h.frames) / d.Seconds()
+		if os.Getenv("JADE_FPS_LOG") != "" {
+			log.Printf("fps=%.1f", h.fps)
+		}
 		h.frames = 0
 		h.last = now
 	}

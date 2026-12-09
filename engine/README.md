@@ -18,3 +18,7 @@ HUD shows FPS (top right), title/controls (top left) and a center crosshair.
 
 `AddGround` takes half extents and center; `AddBox` takes full extents.
 Physics runs at a fixed 1/60 s step with up to five substeps per frame.
+
+Draws are capped at `TargetFPS` (default 60) because gogpu's continuous mode
+otherwise calls `OnDraw` ~180 times/s and queues GPU work faster than it is
+presented. `JADE_TARGET_FPS` overrides it; negative means uncapped.
